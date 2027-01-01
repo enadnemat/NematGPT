@@ -2,66 +2,77 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Message;
+use App\Models\Conversation;
+use App\Services\ChatService;
 use Illuminate\Http\Request;
-use OpenAI\Laravel\Facades\OpenAI;
-use phpDocumentor\Reflection\Types\This;
-
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class ChatGPTController extends Controller
 {
-
-    public function __construct()
+    private function chats()
     {
-        $this->httpClient = new \GuzzleHttp\Client([
-            'base_uri' => 'https://api.openai.com/v1/',
-            'headers' => [
-                'Authorization' => 'Bearer ' . env('OPENAI_API_KEY'),
-                'Content-Type' => 'application/json',
-            ],
+        return Conversation::where('user_id', auth()->id());
+    }
+
+    public function index(?int $id = null)
+    {
+        $chat = $id ? $this->chats()->findOrFail($id) : null;
+        return view('dashboard', [
+            'chat' => $chat,
+            'chats' => $this->chats()->orderByDesc('pinned')->latest('updated_at')->latest('id')->get(),
+            'messages' => $chat?->messages()->orderBy('id')->get() ?? collect(),
         ]);
     }
 
-    public function ask(Request $request)
+    public function ask(Request $request, ChatService $service)
     {
-        $message = $request->input('prompt');
+        $input = $request->validate(['prompt' => 'required|string|max:12000', 'chat_id' => 'nullable|integer|min:1']);
+        $chat = isset($input['chat_id']) ? $this->chats()->findOrFail($input['chat_id']) : null;
+        $prompt = $input['prompt'];
+        $answer = $service->reply($chat, $prompt);
 
-        $old_messages = Message::select('id', 'content', 'role', 'user_id', 'created_at')
-            ->where('user_id', \Auth::user()->id)->get();
-
-        $all_messages = [];
-
-        foreach ($old_messages as $key => $value) {
-            $all_messages[] = ['role' => $value['role'], 'content' => $value['content']];
-        }
-        $all_messages[] = ['role' => 'user', 'content' => $message];
-
-
-        $response = $this->httpClient->post('chat/completions', [
-            'json' => [
-                'model' => 'gpt-3.5-turbo-0613',
-                'messages' => $all_messages,
-            ],
-        ]);
-
-
-        $data = json_decode($response->getBody(), true)['choices'][0]['message']['content'];
-
-        $user_message = Message::create([
-            'content' => $message,
-            'role' => 'user',
-            'user_id' => \Auth::user()->id,
-            'chat_id' => null,
-        ]);
-
-        $api_message = Message::create([
-            'content' => $data,
-            'role' => 'assistant',
-            'user_id' => \Auth::user()->id,
-            'chat_id' => null,
-        ]);
-
-        return view('chatgpt.response', ['data' => $data]);
+        $saved = DB::transaction(function () use ($chat, $prompt, $answer) {
+            $current = $chat ? $this->chats()->lockForUpdate()->findOrFail($chat->id)
+                : Conversation::create(['user_id' => auth()->id(), 'title' => Str::limit(Str::squish($prompt), 60)]);
+            foreach (['user' => $prompt, 'assistant' => $answer] as $role => $content) {
+                $current->messages()->create(compact('role', 'content') + ['user_id' => auth()->id()]);
+            }
+            $current->archived = false;
+            $current->touch();
+            return $current;
+        });
+        return to_route('dashboard', $saved->id);
     }
 
+    public function update(Request $request, int $id)
+    {
+        $chat = $this->chats()->findOrFail($id);
+        $chat->update($request->validate([
+            'title' => 'sometimes|required|string|max:100',
+            'pinned' => 'sometimes|boolean', 'archived' => 'sometimes|boolean',
+        ]));
+        return to_route('dashboard', $id);
+    }
+
+    public function destroy(int $id)
+    {
+        DB::transaction(function () use ($id) {
+            $chat = $this->chats()->lockForUpdate()->findOrFail($id);
+            $chat->messages()->delete();
+            $chat->delete();
+        });
+        return to_route('dashboard');
+    }
+
+    public function export(int $id)
+    {
+        $chat = $this->chats()->findOrFail($id);
+        return response()->streamDownload(function () use ($chat) {
+            echo $chat->title."\n\n";
+            foreach ($chat->messages()->orderBy('id')->cursor() as $message) {
+                echo ucfirst($message->role)."\n".$message->content."\n\n";
+            }
+        }, "chat-$id.txt", ['Content-Type' => 'text/plain; charset=utf-8']);
+    }
 }

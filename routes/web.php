@@ -25,12 +25,12 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
-Route::get('/dashboard', function () {
-    return view('dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
-
-Route::post('/chatgpt/ask', [\App\Http\Controllers\ChatGPTController::class, 'ask'])->name('chatgpt.ask');
-
-
+Route::middleware('auth')->controller(\App\Http\Controllers\ChatGPTController::class)->group(function () {
+    Route::get('/dashboard/{id?}', 'index')->whereNumber('id')->name('dashboard');
+    Route::post('/chatgpt/ask', 'ask')->middleware('throttle:20,1')->name('chatgpt.ask');
+    Route::patch('/chats/{id}', 'update')->whereNumber('id')->name('chat.update');
+    Route::delete('/chats/{id}', 'destroy')->whereNumber('id')->name('chat.delete');
+    Route::get('/chats/{id}/export', 'export')->whereNumber('id')->name('chat.export');
+});
 
 require __DIR__.'/auth.php';
