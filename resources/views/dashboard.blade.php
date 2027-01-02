@@ -18,11 +18,12 @@ $icon=fn($name)=>new Illuminate\Support\HtmlString('<svg aria-hidden="true" view
 <nav>
 @foreach([0=>'Recent',1=>'Archived'] as $archive=>$heading)
 <h4>{{ $heading }}</h4>
-@forelse($chats->where('archived',$archive) as $item)
-<a class="thread {{ $chat?->id === $item->id ? 'active':'' }}" href="{{ route('dashboard',$item->id) }}">{{ $icon('chat') }}<span>{{ $item->title }}</span>{{ $item->pinned?'★':'' }}</a>
-@empty
+<div id="{{ strtolower($heading) }}">
+@foreach($chats->where('archived',$archive) as $item)
+<a class="thread {{ $chat?->id === $item->id ? 'active':'' }}" data-pinned="{{ (int)$item->pinned }}" href="{{ route('dashboard',$item->id) }}">{{ $icon('chat') }}<span>{{ $item->title }}</span>{{ $item->pinned?'★':'' }}</a>
+@endforeach
 <small>No {{ strtolower($heading) }} chats</small>
-@endforelse
+</div>
 @endforeach
 </nav>
 <a href="/settings/keys">API keys ↗</a>
@@ -35,17 +36,15 @@ $icon=fn($name)=>new Illuminate\Support\HtmlString('<svg aria-hidden="true" view
 <strong>{{ $chat?->title ?? 'New chat' }}</strong>
 <a href="/settings/keys" style="margin-left:auto;font-size:13px;white-space:nowrap">API keys</a>
 <button id="theme" style="margin-left:0" title="Switch theme" aria-label="Switch theme">{{ $icon('moon') }}</button>
-@if($chat)
-<details><summary aria-label="Conversation options">•••</summary><section>
-<form method="post" action="{{ route('chat.update',$chat->id) }}">@csrf @method('PATCH')
+<details id="options" @if(!$chat) hidden @endif><summary aria-label="Conversation options">•••</summary><section>
+<form method="post" action="{{ $chat ? route('chat.update',$chat->id) : '' }}">@csrf @method('PATCH')
 <button type="button" id="rename">Rename</button>
-<button name="pinned" value="{{ (int)!$chat->pinned }}">{{ $chat->pinned?'Unpin':'Pin' }}</button>
-<button name="archived" value="{{ (int)!$chat->archived }}">{{ $chat->archived?'Restore':'Archive' }}</button>
+<button name="pinned" value="{{ (int)!$chat?->pinned }}">{{ $chat?->pinned?'Unpin':'Pin' }}</button>
+<button name="archived" value="{{ (int)!$chat?->archived }}">{{ $chat?->archived?'Restore':'Archive' }}</button>
 </form>
-<a href="{{ route('chat.export',$chat->id) }}">Export text</a>
-<form method="post" action="{{ route('chat.delete',$chat->id) }}" onsubmit="return confirm('Delete this conversation and all its messages?')">@csrf @method('DELETE')<button style="color:#df5959">Delete</button></form>
+<a href="{{ $chat ? route('chat.export',$chat->id) : '#' }}">Export text</a>
+<form method="post" action="{{ $chat ? route('chat.delete',$chat->id) : '' }}" onsubmit="return confirm('Delete this conversation and all its messages?')">@csrf @method('DELETE')<button style="color:#df5959">Delete</button></form>
 </section></details>
-@endif
 </header>
 <div id="feed"><div class="wrap">
 @if(!$chat)
@@ -66,29 +65,37 @@ $icon=fn($name)=>new Illuminate\Support\HtmlString('<svg aria-hidden="true" view
 @include('chatgpt.composer')
 </footer>
 </main>
+<template id="new-thread"><a class="thread active" data-pinned="0">{{ $icon('chat') }}<span></span></a></template>
+<template id="new-message"><article><b></b><div></div><button class="copy">{{ $icon('copy') }} Copy</button></article></template>
 <script>
 const $=s=>document.querySelector(s), all=s=>document.querySelectorAll(s);
 all('.toggle').forEach(b=>b.onclick=()=>document.body.classList.toggle('flip'));
 $('#theme').onclick=()=>localStorage.theme=document.body.classList.toggle('dark')?'dark':'light';
-$('#search').oninput=e=>all('.thread').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.toLowerCase()));
+function filterThreads() {
+ const query = $('#search').value.toLowerCase();
+ all('.thread').forEach(a => a.hidden = !a.textContent.toLowerCase().includes(query));
+}
+$('#search').oninput=filterThreads;
 if($('#rename')) $('#rename').onclick=e=>{
  const name=prompt('Conversation title',$('strong').textContent);
  if(!name?.trim())return;
  const input=document.createElement('input');input.name='title';input.value=name.trim().slice(0,100);
  e.target.form.append(input);e.target.form.submit();
 };
-all('.copy').forEach(b=>b.onclick=async()=>{await navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent='Copied'});
+$('#feed').onclick=async e=>{
+ const b=e.target.closest('.copy');
+ if(!b)return;
+ await navigator.clipboard.writeText(b.previousElementSibling.textContent);
+ b.textContent='Copied';
+};
 const box=$('textarea'),form=$('#composer');
 if(form){
 box.oninput=()=>{box.style.height='auto';box.style.height=box.scrollHeight+'px'};
 box.oninput();
 all('.card').forEach(b=>b.onclick=()=>{box.value=b.querySelector('span').textContent;box.oninput();box.focus()});
 box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}};
-form.onsubmit=e=>{
- if((!box.value.trim()&&!form.elements.attachment.files.length)||box.readOnly)return e.preventDefault();
- box.readOnly=true;form.querySelector('button').disabled=true;$('#status').textContent='Waiting for a reply…';
-};
 @include('chatgpt.controls', ['active'=>$chat?->provider ?? config('chat.default')])
+@include('chatgpt.stream')
 }
 $('#feed').scrollTop=$('#feed').scrollHeight;
 </script></body></html>

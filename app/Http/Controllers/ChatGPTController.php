@@ -4,9 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Conversation;
 use App\Services\ChatService;
+use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class ChatGPTController extends Controller
 {
@@ -18,6 +23,7 @@ class ChatGPTController extends Controller
     public function index(?int $id = null)
     {
         $chat = $id ? $this->chats()->findOrFail($id) : null;
+
         return view('dashboard', [
             'chat' => $chat,
             'chats' => $this->chats()->orderByDesc('pinned')->latest('updated_at')->latest('id')->get(),
@@ -32,9 +38,10 @@ class ChatGPTController extends Controller
             'prompt' => 'nullable|required_without:attachment|string|max:12000',
             'attachment' => 'nullable|file|max:256',
             'chat_id' => 'nullable|integer|min:1',
-            'provider' => ['sometimes', \Illuminate\Validation\Rule::in(array_keys(config('chat.providers')))],
-            'model' => ['nullable','string','max:120','regex:~^[a-zA-Z0-9][a-zA-Z0-9./:_-]*$~'],
-            'tool' => ['sometimes', \Illuminate\Validation\Rule::in(array_keys(config('chat.tools')))],
+            'provider' => ['sometimes', Rule::in(array_keys(config('chat.providers')))],
+            'model' => ['nullable', 'string', 'max:120', 'regex:~^[a-zA-Z0-9][a-zA-Z0-9./:_-]*$~'],
+            'tool' => ['sometimes', Rule::in(array_keys(config('chat.tools')))],
+            'stream' => 'sometimes|boolean',
         ]);
         $chat = isset($input['chat_id']) ? $this->chats()->findOrFail($input['chat_id']) : null;
         $provider = $chat?->provider ?? $input['provider'] ?? config('chat.default');
@@ -44,16 +51,66 @@ class ChatGPTController extends Controller
         $file = $request->file('attachment');
         if ($file) {
             $text = $file->get();
-            if (!in_array(strtolower($file->getClientOriginalExtension()), ['txt','md','csv','json','log'])
-                || !mb_check_encoding($text, 'UTF-8') || str_contains($text, "\0") || blank($text) || mb_strlen($text) > 20000) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['attachment'=>'Choose a UTF-8 text file up to 20,000 characters.']);
+            if (! in_array(strtolower($file->getClientOriginalExtension()), ['txt', 'md', 'csv', 'json', 'log'])
+                || ! mb_check_encoding($text, 'UTF-8') || str_contains($text, "\0") || blank($text) || mb_strlen($text) > 20000) {
+                throw ValidationException::withMessages(['attachment' => 'Choose a UTF-8 text file up to 20,000 characters.']);
             }
             $prompt .= "\n\n[File: ".Str::limit($file->getClientOriginalName(), 120)."]\n".$text;
         }
-        if ($tool !== 'Chat') $prompt = "[$tool] ".$prompt;
-        $answer = $service->reply($chat, $prompt, $provider, $model, $tool, (bool)$file);
+        if ($tool !== 'Chat') {
+            $prompt = "[$tool] ".$prompt;
+        }
 
-        $saved = DB::transaction(function () use ($chat, $prompt, $answer, $provider, $model) {
+        $send = function (?Closure $onDelta = null) use ($service, $chat, $prompt, $provider, $model, $tool, $file) {
+            $answer = $service->reply($chat, $prompt, $provider, $model, $tool, (bool) $file, $onDelta);
+
+            return $this->saveTurn($chat, $prompt, $answer, $provider, $model);
+        };
+
+        if ($request->boolean('stream')) {
+            return $this->streamReply($prompt, $send);
+        }
+
+        return to_route('dashboard', $send()->id);
+    }
+
+    private function streamReply(string $prompt, Closure $send): StreamedResponse
+    {
+        return response()->stream(function () use ($prompt, $send) {
+            $emit = static function (array $event): void {
+                echo json_encode($event, JSON_THROW_ON_ERROR)."\n";
+                if (ob_get_level() > 0) {
+                    ob_flush();
+                }
+                flush();
+            };
+
+            try {
+                $emit(['type' => 'start', 'prompt' => $prompt]);
+                $saved = $send(static fn (string $text) => $emit(['type' => 'delta', 'text' => $text]));
+                $emit([
+                    'type' => 'done',
+                    'chat' => $saved->only('id', 'title', 'provider', 'model'),
+                    'url' => route('dashboard', $saved, false),
+                    'manageUrl' => route('chat.update', $saved, false),
+                    'exportUrl' => route('chat.export', $saved, false),
+                ]);
+            } catch (ValidationException $e) {
+                $emit(['type' => 'error', 'message' => $e->validator->errors()->first()]);
+            } catch (Throwable $e) {
+                report($e);
+                $emit(['type' => 'error', 'message' => 'Could not finish the reply. Check your chat before retrying.']);
+            }
+        }, 200, [
+            'Content-Type' => 'application/x-ndjson',
+            'Cache-Control' => 'no-store, no-transform',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
+
+    private function saveTurn(?Conversation $chat, string $prompt, string $answer, string $provider, string $model): Conversation
+    {
+        return DB::transaction(function () use ($chat, $prompt, $answer, $provider, $model) {
             $current = $chat ? $this->chats()->lockForUpdate()->findOrFail($chat->id)
                 : Conversation::create(['user_id' => auth()->id(), 'title' => Str::limit(Str::squish($prompt), 60)]);
             $current->provider = $provider;
@@ -63,9 +120,9 @@ class ChatGPTController extends Controller
             }
             $current->archived = false;
             $current->touch();
+
             return $current;
         });
-        return to_route('dashboard', $saved->id);
     }
 
     public function update(Request $request, int $id)
@@ -75,6 +132,7 @@ class ChatGPTController extends Controller
             'title' => 'sometimes|required|string|max:100',
             'pinned' => 'sometimes|boolean', 'archived' => 'sometimes|boolean',
         ]));
+
         return to_route('dashboard', $id);
     }
 
@@ -85,12 +143,14 @@ class ChatGPTController extends Controller
             $chat->messages()->delete();
             $chat->delete();
         });
+
         return to_route('dashboard');
     }
 
     public function export(int $id)
     {
         $chat = $this->chats()->findOrFail($id);
+
         return response()->streamDownload(function () use ($chat) {
             echo $chat->title."\n\n";
             foreach ($chat->messages()->orderBy('id')->cursor() as $message) {
