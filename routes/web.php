@@ -33,4 +33,13 @@ Route::middleware('auth')->controller(\App\Http\Controllers\ChatGPTController::c
     Route::get('/chats/{id}/export', 'export')->whereNumber('id')->name('chat.export');
 });
 
+Route::middleware('auth')->group(function () {
+    Route::get('/settings/keys', [\App\Http\Controllers\KeyController::class, 'index']);
+    Route::match(['post','delete'], '/settings/keys/{provider}', [\App\Http\Controllers\KeyController::class, 'change'])
+        ->middleware('throttle:20,1');
+    Route::get('/admin', [\App\Http\Controllers\AdminController::class, 'index']);
+    Route::patch('/admin/{id}', [\App\Http\Controllers\AdminController::class, 'access'])->whereNumber('id');
+    Route::get('/ollama/models', fn (\App\Services\ChatService $service) => response()->json($service->models()))->middleware('throttle:15,1');
+});
+
 require __DIR__.'/auth.php';
