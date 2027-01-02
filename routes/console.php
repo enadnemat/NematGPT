@@ -17,3 +17,11 @@ use Illuminate\Support\Facades\Artisan;
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Artisan::command('nemat:admin {id}', function () {
+    $user = \App\Models\User::findOrFail($this->argument('id'));
+    $user->is_admin = true;
+    $user->chat_enabled = true;
+    $user->save();
+    $this->info('Administrator enabled.');
+});

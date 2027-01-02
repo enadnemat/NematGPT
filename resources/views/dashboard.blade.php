@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ $chat?->title ?? 'New chat' }} · NematGPT</title>
+<title>{{ $chat?->title ?? 'New chat' }} · NematGPT 2.0</title>
 <style>@include('chatgpt.styles')</style>
 </head>
 <body>
@@ -12,7 +12,7 @@ $icons=['panel'=>'M3 4h18v16H3z M9 4v16','plus'=>'M5 12h14M12 5v14','search'=>'M
 $icon=fn($name)=>new Illuminate\Support\HtmlString('<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'.$icons[$name].'"/></svg>');
 @endphp
 <aside>
-<div class="brand"><span class="logo">N</span>NematGPT<button aria-label="Toggle sidebar" class="toggle">{{ $icon('panel') }}</button></div>
+<div class="brand"><span class="logo">N</span>NematGPT 2.0<button aria-label="Toggle sidebar" class="toggle">{{ $icon('panel') }}</button></div>
 <a class="new" href="/dashboard">{{ $icon('plus') }} New chat</a>
 <label>{{ $icon('search') }}<input id="search" placeholder="Search chats" aria-label="Search titles"></label>
 <nav>
@@ -25,13 +25,16 @@ $icon=fn($name)=>new Illuminate\Support\HtmlString('<svg aria-hidden="true" view
 @endforelse
 @endforeach
 </nav>
+<a href="/settings/keys">API keys ↗</a>
+@if(auth()->user()->is_admin)<a href="/admin">Administration ↗</a>@endif
 <div class="account"><b>{{ mb_strtoupper(mb_substr(auth()->user()->name,0,1)) }}</b><span>{{ auth()->user()->name }}</span><form method="post" action="/logout">@csrf<button>Sign out</button></form></div>
 </aside>
 <button class="veil toggle" aria-label="Close sidebar"></button>
 <main>
 <header><button class="toggle open" aria-label="Show sidebar">{{ $icon('panel') }}</button>
 <strong>{{ $chat?->title ?? 'New chat' }}</strong>
-<button id="theme" title="Switch theme" aria-label="Switch theme">{{ $icon('moon') }}</button>
+<a href="/settings/keys" style="margin-left:auto;font-size:13px;white-space:nowrap">API keys</a>
+<button id="theme" style="margin-left:0" title="Switch theme" aria-label="Switch theme">{{ $icon('moon') }}</button>
 @if($chat)
 <details><summary aria-label="Conversation options">•••</summary><section>
 <form method="post" action="{{ route('chat.update',$chat->id) }}">@csrf @method('PATCH')
@@ -60,13 +63,7 @@ $icon=fn($name)=>new Illuminate\Support\HtmlString('<svg aria-hidden="true" view
 @endforeach
 </div></div>
 <footer class="wrap">
-<div role="alert">{{ $errors->first() ?: (blank(config('chat.key'))?'Replies are off. Set OPENROUTER_API_KEY or OPENAI_API_KEY in the server environment to enable chat.':'') }}</div>
-<form id="composer" method="post" action="{{ route('chatgpt.ask') }}">@csrf
-<input type="hidden" name="chat_id" value="{{ $chat?->id }}">
-<textarea name="prompt" rows="1" placeholder="Message NematGPT" maxlength="12000" required aria-label="Message">{{ old('prompt') }}</textarea>
-<div class="bar"><small>{{ config('chat.provider') }} · {{ config('chat.model') }}</small><small id="status" role="status"></small><button aria-label="Send message">{{ $icon('send') }}</button></div>
-</form>
-<center>Enter to send · Shift + Enter for a new line</center>
+@include('chatgpt.composer')
 </footer>
 </main>
 <script>
@@ -82,13 +79,16 @@ if($('#rename')) $('#rename').onclick=e=>{
 };
 all('.copy').forEach(b=>b.onclick=async()=>{await navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent='Copied'});
 const box=$('textarea'),form=$('#composer');
+if(form){
 box.oninput=()=>{box.style.height='auto';box.style.height=box.scrollHeight+'px'};
 box.oninput();
 all('.card').forEach(b=>b.onclick=()=>{box.value=b.querySelector('span').textContent;box.oninput();box.focus()});
 box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}};
 form.onsubmit=e=>{
- if(!box.value.trim()||box.readOnly)return e.preventDefault();
+ if((!box.value.trim()&&!form.elements.attachment.files.length)||box.readOnly)return e.preventDefault();
  box.readOnly=true;form.querySelector('button').disabled=true;$('#status').textContent='Waiting for a reply…';
 };
+@include('chatgpt.controls', ['active'=>$chat?->provider ?? config('chat.default')])
+}
 $('#feed').scrollTop=$('#feed').scrollHeight;
 </script></body></html>

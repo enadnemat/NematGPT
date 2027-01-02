@@ -27,14 +27,37 @@ class ChatGPTController extends Controller
 
     public function ask(Request $request, ChatService $service)
     {
-        $input = $request->validate(['prompt' => 'required|string|max:12000', 'chat_id' => 'nullable|integer|min:1']);
+        abort_unless(auth()->user()->chat_enabled, 403);
+        $input = $request->validate([
+            'prompt' => 'nullable|required_without:attachment|string|max:12000',
+            'attachment' => 'nullable|file|max:256',
+            'chat_id' => 'nullable|integer|min:1',
+            'provider' => ['sometimes', \Illuminate\Validation\Rule::in(array_keys(config('chat.providers')))],
+            'model' => ['nullable','string','max:120','regex:~^[a-zA-Z0-9][a-zA-Z0-9./:_-]*$~'],
+            'tool' => ['sometimes', \Illuminate\Validation\Rule::in(array_keys(config('chat.tools')))],
+        ]);
         $chat = isset($input['chat_id']) ? $this->chats()->findOrFail($input['chat_id']) : null;
-        $prompt = $input['prompt'];
-        $answer = $service->reply($chat, $prompt);
+        $provider = $chat?->provider ?? $input['provider'] ?? config('chat.default');
+        $model = $chat?->model ?? $input['model'] ?? config('chat.providers')[$provider]['model'];
+        $tool = $input['tool'] ?? 'Chat';
+        $prompt = $input['prompt'] ?? 'Analyze the attached file.';
+        $file = $request->file('attachment');
+        if ($file) {
+            $text = $file->get();
+            if (!in_array(strtolower($file->getClientOriginalExtension()), ['txt','md','csv','json','log'])
+                || !mb_check_encoding($text, 'UTF-8') || str_contains($text, "\0") || blank($text) || mb_strlen($text) > 20000) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['attachment'=>'Choose a UTF-8 text file up to 20,000 characters.']);
+            }
+            $prompt .= "\n\n[File: ".Str::limit($file->getClientOriginalName(), 120)."]\n".$text;
+        }
+        if ($tool !== 'Chat') $prompt = "[$tool] ".$prompt;
+        $answer = $service->reply($chat, $prompt, $provider, $model, $tool, (bool)$file);
 
-        $saved = DB::transaction(function () use ($chat, $prompt, $answer) {
+        $saved = DB::transaction(function () use ($chat, $prompt, $answer, $provider, $model) {
             $current = $chat ? $this->chats()->lockForUpdate()->findOrFail($chat->id)
                 : Conversation::create(['user_id' => auth()->id(), 'title' => Str::limit(Str::squish($prompt), 60)]);
+            $current->provider = $provider;
+            $current->model = $model;
             foreach (['user' => $prompt, 'assistant' => $answer] as $role => $content) {
                 $current->messages()->create(compact('role', 'content') + ['user_id' => auth()->id()]);
             }
