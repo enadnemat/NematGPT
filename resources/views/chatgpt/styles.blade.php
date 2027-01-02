@@ -43,3 +43,9 @@ textarea{display:block;resize:none;max-height:20dvh;font-size:16px}
 .bar{margin-top:12px}.bar button{border-radius:14px}center{padding:11px;font-size:12px}
 .open,.veil,.flip aside,[hidden]{display:none}.flip .open{display:flex;margin:0}
 @media(max-width:760px){aside{display:none;position:fixed;inset:0 auto 0 0;z-index:4}.flip aside,.open{display:flex;margin:0}.flip .veil{display:block;position:fixed;inset:0;background:#0005;z-index:3}header{padding:8px}.cards{grid-template-columns:1fr;gap:7px}.card{display:grid;grid-template-columns:26px auto;padding:10px}.card svg{grid-row:span 2;margin:0}.intro{padding:16px 0}h1{margin:12px 0 18px}}
+.bar{flex-wrap:wrap;gap:6px}.bar select,.bar input[name=model]{border:1px solid var(--line);border-radius:10px;font:inherit;font-size:13px;color:var(--ink);background:var(--side);padding:8px;max-width:100%}
+.bar input[name=model]{flex:1;min-width:100px}.attach{position:relative;overflow:hidden;cursor:pointer;background:var(--side)}
+.attach input{position:absolute;inset:0;opacity:0;cursor:pointer}.attach:focus-within{outline:2px solid var(--accent)}
+.hint{text-align:center;font-size:12px;color:var(--sub);padding:4px;overflow-wrap:anywhere}.hint button{display:inline;color:var(--accent);padding:0}
+#status{display:block;text-align:center}#composer{padding:12px}.bar small{overflow-wrap:anywhere}
+@media(max-width:550px){.bar input[name=model]{order:3;flex-basis:100%}.bar select{max-width:32%}.bar small{max-width:38%}textarea{max-height:12dvh}}

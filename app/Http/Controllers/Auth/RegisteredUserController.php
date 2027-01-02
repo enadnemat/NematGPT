@@ -42,6 +42,11 @@ class RegisteredUserController extends Controller
             'password' => Hash::make($request->password),
         ]);
 
+        if (config('chat.desktop') && $user->id === 1) {
+            $user->is_admin = true;
+            $user->save();
+        }
+
         event(new Registered($user));
 
         Auth::login($user);
