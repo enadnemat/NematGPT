@@ -1,66 +1,120 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# NematGPT 2.0
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+NematGPT is a Laravel 13 chat app for Ollama, OpenRouter, OpenAI, Gemini, and Groq. Replies appear as the model writes. Each conversation remembers its provider and model. You can attach text files, search and organize conversations, and export a transcript.
 
-## About Laravel
+**Already have a checkout?** Go to [Update after pulling](#update-after-pulling). For a packaged Windows installation, see the [desktop launcher instructions](desktop/README.txt).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## First-time setup
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Install Git, **PHP 8.3–8.5**, Composer 2, Node.js and npm. The locked version of ParaTest excludes PHP 8.6. Check `php -v` and `composer --version` if you have several PHP versions installed. Enable PDO SQLite, mbstring, OpenSSL, fileinfo, and PHP's `allow_url_fopen` for streaming. Composer reports missing package requirements during installation.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### 1. Get the project
 
-## Learning Laravel
+Run these commands in a terminal. The PHP commands work in Bash and PowerShell.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+```sh
+git clone https://github.com/enadnemat/NematGPT.git
+cd NematGPT
+php -r "file_exists('.env') || copy('.env.example', '.env');"
+composer install
+```
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+### 2. Configure the database and app key
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains over 2000 video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+The example configuration uses SQLite at `database/database.sqlite`. Leave `DB_DATABASE` unset to use that path. For MySQL, create an empty database, enable PDO MySQL, set `DB_CONNECTION=mysql`, and uncomment and fill in the database settings in `.env`. Skip the SQLite file command for MySQL.
 
-## Laravel Sponsors
+**Generate an application key only for a new installation.** If you are restoring an existing database, restore its original `APP_KEY` with it. Changing that key can make saved personal API keys unreadable. Keep your `.env`, database, and backups private.
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the Laravel [Patreon page](https://patreon.com/taylorotwell).
+```sh
+php -r "file_exists('database/database.sqlite') || touch('database/database.sqlite');"
+php artisan key:generate
+php artisan migrate
+```
 
-### Premium Partners
+### 3. Build and start
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Cubet Techno Labs](https://cubettech.com)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[Many](https://www.many.co.uk)**
-- **[Webdock, Fast VPS Hosting](https://www.webdock.io/en)**
-- **[DevSquad](https://devsquad.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[OP.GG](https://op.gg)**
-- **[WebReinvent](https://webreinvent.com/?utm_source=laravel&utm_medium=github&utm_campaign=patreon-sponsors)**
-- **[Lendio](https://lendio.com)**
+```sh
+npm ci
+npm run build
+php artisan serve
+```
 
-## Contributing
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000), select **Create account**, then start a new chat. For frontend development, run `npm run dev` in a second terminal. Keep the PHP server running.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Choose a provider
 
-## Code of Conduct
+- **Local chat** — Install [Ollama](https://ollama.com/download) on the machine running PHP. Start Ollama, run `ollama pull llama3.2`, then select **Ollama** in a new chat. NematGPT checks `127.0.0.1:11434` on the server for installed models.
+- **Cloud chat** — Open **API keys** on the dashboard, save your personal key, and select **Test connection**. Choose that provider and a model in a new chat. Personal keys are encrypted in the database and take priority over the server key for that account.
+- **Shared server keys** — Optionally configure the following variables in `.env`. A shared key can incur charges for other users' requests. Run `php artisan config:clear` and restart the server after editing the configuration.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+| Provider | Server key | Default model setting |
+| --- | --- | --- |
+| Ollama | None | `OLLAMA_MODEL` |
+| OpenRouter | `OPENROUTER_API_KEY` | `OPENROUTER_MODEL` |
+| OpenAI | `OPENAI_API_KEY` | `OPENAI_MODEL` |
+| Gemini | `GEMINI_API_KEY` | `GEMINI_MODEL` |
+| Groq | `GROQ_API_KEY` | `GROQ_MODEL` |
 
-## Security Vulnerabilities
+The selected provider receives your prompt, recent chat context, and attached file contents. Uploads accept UTF-8 TXT, MD, CSV, JSON, and LOG files up to 256 KiB and 20,000 characters. File text is saved with the chat. To switch models, start a new conversation.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Update after pulling
 
-## License
+Use this path for an existing installation, including the upgrade from Laravel 10. Stop the local PHP and Vite servers first. Save any uncommitted work and back up your database and `.env` before applying migrations. For the default SQLite setup, run the following from the project root with the SQLite CLI and a **new** backup filename.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```sh
+sqlite3 database/database.sqlite ".backup 'database/before-update.sqlite'"
+```
+
+If you already pulled the latest changes, skip this Git step.
+
+```sh
+git switch main
+git pull --ff-only origin main
+```
+
+Keep your existing `.env`, `APP_KEY`, and database connection. Compare the updated `.env.example` with your local settings and add any variables you need. Then install the locked dependencies, clear cached files, run pending migrations, and rebuild the frontend.
+
+```sh
+composer install
+php artisan config:clear
+php artisan route:clear
+php artisan view:clear
+php artisan migrate
+php artisan migrate:status
+npm ci
+npm run build
+php artisan serve
+```
+
+All migrations should show **Ran**. The NematGPT 2.0 migrations add chat access, usage reporting, model selection, and personal keys. Streaming needs no extra migration or queue worker. Avoid `migrate:fresh` and `migrate:refresh` on an existing database because they can erase your data.
+
+## Administration
+
+Web registrations start as regular users. To grant an account access to the 30-day usage dashboard and chat access controls, verify the user's numeric ID first. For example, use the following with SQLite and replace `42` with the intended ID.
+
+```sh
+sqlite3 database/database.sqlite "SELECT id, email FROM users;"
+php artisan nemat:admin 42
+```
+
+After signing in, open **Administration**. Only a fresh portable installation with `NEMAT_DESKTOP=true` automatically grants administration to the first account.
+
+## Verify and troubleshoot
+
+Build assets first. Run these commands in a development checkout with PDO SQLite enabled. The tests use in-memory SQLite and simulated provider responses.
+
+```sh
+php artisan config:clear
+php artisan test
+php tests/Smoke/chat.php
+```
+
+To check streaming manually, start a new chat and request a long answer. Text should appear progressively, the address bar should change to the saved conversation, and a refresh should show the completed answer once.
+
+| Symptom | What to check |
+| --- | --- |
+| Composer rejects the PHP version | Use PHP 8.3, 8.4, or 8.5 for both Composer and Artisan. Run `composer install` to use the lockfile. |
+| Missing table or column | Confirm the database settings, run `php artisan config:clear`, then `php artisan migrate`. |
+| Missing Vite manifest or unstyled login | Run `npm ci` and `npm run build`. If a stopped dev server left `public/hot` behind, remove that stale file. |
+| Replies appear all at once | Check streaming support on the model, enable PHP's `allow_url_fopen`, and disable proxy buffering and compression for `POST /chatgpt/ask`. A provider that returns a single JSON answer displays it all at once. |
+| A stream is interrupted | Partial text is excluded from conversation history. The composer keeps your draft for retry. If the connection dropped during saving, check the conversation before sending again. |
