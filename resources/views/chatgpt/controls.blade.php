@@ -31,7 +31,7 @@ async function describe(reset){
  }
  $('#hint').textContent='Connecting to Ollama on this computer…';
  const models=await fetch('/ollama/models').then(r=>r.json()).catch(()=>[]);
- if(provider && provider.value!=='Ollama')return;
+ if(provider && (!provider.isConnected || provider.value!=='Ollama'))return;
  $('#hint').textContent=Array.isArray(models)&&models.length?'Ollama connected · Use a locally installed model for offline chat.':'Start Ollama and run ollama pull llama3.2 to install a model.';
  if(model && Array.isArray(models)){
 
@@ -48,4 +48,3 @@ file.onchange=()=>{
  const remove=document.createElement('button');remove.type='button';remove.textContent='Remove';
  remove.onclick=()=>{file.value='';file.onchange()};$('#filename').append(remove);
 };
-window.addEventListener('pageshow',()=>{box.readOnly=false;form.querySelector('button').disabled=false;$('#status').textContent=''});

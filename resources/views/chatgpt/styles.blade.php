@@ -48,4 +48,10 @@ textarea{display:block;resize:none;max-height:20dvh;font-size:16px}
 .attach input{position:absolute;inset:0;opacity:0;cursor:pointer}.attach:focus-within{outline:2px solid var(--accent)}
 .hint{text-align:center;font-size:12px;color:var(--sub);padding:4px;overflow-wrap:anywhere}.hint button{display:inline;color:var(--accent);padding:0}
 #status{display:block;text-align:center}#composer{padding:12px}.bar small{overflow-wrap:anywhere}
+nav div>small:not(:only-child),article.pending .copy{display:none}
+article.pending div::after{content:"";display:inline-block;background:var(--accent);width:7px;height:1em;border-radius:2px;vertical-align:-.12em;margin-left:3px}
+@media(prefers-reduced-motion:no-preference){article.pending div::after{animation:blink 1s ease-in-out infinite alternate}}
+@keyframes blink{to{opacity:.25}}
+article.interrupted b,#chat-error{color:#ba3540}.dark article.interrupted b,.dark #chat-error{color:#ff979e}
+#composer button:disabled{opacity:.55;cursor:wait}
 @media(max-width:550px){.bar input[name=model]{order:3;flex-basis:100%}.bar select{max-width:32%}.bar small{max-width:38%}textarea{max-height:12dvh}}
